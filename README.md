@@ -6,6 +6,29 @@ General-purpose Windows x64 compatibility and translation runtime for Xbox Serie
 
 > **No proprietary title files or copyrighted game assets are included.** You must supply your own legally owned Xbox Series (GDK) title directory.
 
+## 简体中文版检测报告
+
+以下截图对应 [v0.9.0-zh-CN 发布版](https://github.com/ReiAyanori/larp-more-better/releases/tag/v0.9.0-zh-CN)中的 `LarpMoreBetter-0.9.0-Moonshot-zh-CN.zip`。
+
+**SHA-256** `a7e326e522ad111c30a6ebccc9b8d34d61f2252e8d496ce60790173824319731`
+
+| 检测来源 | 截图所示结果 |
+| --- | --- |
+| [VirusTotal](docs/virus-scans/v0.9.0-zh-CN/virustotal.png) | 67 家安全厂商中有 1 家将文件标记为恶意（1/67）。 |
+| [卡巴斯基威胁情报门户](docs/virus-scans/v0.9.0-zh-CN/kaspersky.png) | 哈希报告显示“清洁”。 |
+| [MetaDefender 多引擎分析](docs/virus-scans/v0.9.0-zh-CN/metadefender.png) | 截图显示 0/0，未列出任何扫描引擎的结果。 |
+
+<details>
+<summary>查看三张原始检测截图</summary>
+
+![VirusTotal 检测截图，1/67](docs/virus-scans/v0.9.0-zh-CN/virustotal.png)
+
+![卡巴斯基威胁情报门户的哈希报告截图](docs/virus-scans/v0.9.0-zh-CN/kaspersky.png)
+
+![MetaDefender 多引擎分析截图，0/0](docs/virus-scans/v0.9.0-zh-CN/metadefender.png)
+
+</details>
+
 ## Installation
 
 Extract the package to a new folder on an NTFS drive and open
