@@ -993,6 +993,7 @@ impl Ingame {
         self.revision += 1;
         let text = self.text.get_or_insert_with(TextSystem::new);
         let packet = self.packet.get_or_insert_with(FramePacket::with_capacity);
+        larp_ui::i18n::set_language(Some(larp_core::i18n::language()));
         let mask = self.shell.build(packet, text, spec, self.revision).map_err(Fault::Packet)?;
         if mask == 0 {
             return Ok(None);

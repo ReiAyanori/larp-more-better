@@ -555,6 +555,9 @@ fn run() -> Result<()> {
     }
 }
 fn main() -> ExitCode {
+    if env::var("LARP_LANGUAGE").map_or(true, |tag| tag.trim().is_empty()) {
+        larp_ui::i18n::set_language(Some("zh-CN"));
+    }
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -576,13 +579,16 @@ fn main() -> ExitCode {
                 if env::var_os("LMB_LAUNCHER_PARENT").is_none() {
                     use windows::{
                         Win32::UI::WindowsAndMessaging::*,
-                        core::{HSTRING, w},
+                        core::HSTRING,
                     };
+                    let localized = message.split('\n').map(larp_ui::i18n::tr)
+                        .collect::<Vec<_>>().join("\n");
+                    let title = larp_ui::i18n::tr("LMB Launcher");
                     unsafe {
                         let _ = MessageBoxW(
                             None,
-                            &HSTRING::from(message),
-                            w!("LMB Launcher"),
+                            &HSTRING::from(localized),
+                            &HSTRING::from(title.as_ref()),
                             MB_OK | MB_ICONERROR,
                         );
                     }

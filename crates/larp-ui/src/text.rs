@@ -1,4 +1,6 @@
-use std::collections::HashMap;
+use std::{cell::OnceCell, collections::HashMap};
+
+use crate::font_fallback::{FallbackFonts, load_fallback_fonts};
 
 use fontdue::{Font, FontSettings};
 
@@ -134,6 +136,7 @@ impl GlyphAtlas {
 
 pub struct TextSystem {
     fonts: [Font; 2],
+    fallback: OnceCell<Option<FallbackFonts>>,
     cache: HashMap<(Weight, u32, char), AtlasGlyph>,
     atlas: GlyphAtlas,
     overflowed: bool,
@@ -164,6 +167,7 @@ impl TextSystem {
         };
         Self {
             fonts: [load(INTER_REGULAR), load(INTER_SEMIBOLD)],
+            fallback: OnceCell::new(),
             cache: HashMap::with_capacity(1024),
             atlas: GlyphAtlas::new(),
             overflowed: false,
@@ -203,7 +207,16 @@ impl TextSystem {
     }
 
     pub fn has_glyph(&self, weight: Weight, c: char) -> bool {
-        c == ' ' || self.font(weight).lookup_glyph_index(c) != 0
+        c == ' ' || self.font_for_glyph(weight, c).lookup_glyph_index(c) != 0
+    }
+
+    fn font_for_glyph(&self, weight: Weight, c: char) -> &Font {
+        let primary = self.font(weight);
+        if primary.lookup_glyph_index(c) != 0 || !crate::i18n::is_wide(c) {
+            return primary;
+        }
+        self.fallback.get_or_init(load_fallback_fonts).as_ref()
+            .map_or(primary, |fonts| fonts.pick(weight))
     }
 
     pub fn missing_glyphs(&self, text: &str) -> Vec<char> {
@@ -231,7 +244,7 @@ impl TextSystem {
         if let Some(g) = self.cache.get(&key) {
             return *g;
         }
-        let (metrics, coverage) = self.font(weight).rasterize(c, key.1 as f32 / 4.0);
+        let (metrics, coverage) = self.font_for_glyph(weight, c).rasterize(c, key.1 as f32 / 4.0);
         if metrics.width == 0 || metrics.height == 0 {
             let g = AtlasGlyph {
                 uv: [0; 4],

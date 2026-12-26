@@ -1,3 +1,7 @@
+#[path = "../../../../crates/larp-ui/src/font_fallback.rs"]
+mod font_fallback;
+#[path = "../../../../crates/larp-ui/src/i18n.rs"]
+pub mod i18n;
 pub mod backdrop;
 pub mod blur;
 pub mod contrast;

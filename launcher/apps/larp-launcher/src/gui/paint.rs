@@ -87,10 +87,11 @@ fn ellipsize(p: &mut Painter, s: &str, w: f32, token: TypeToken) -> String {
     format!("{}…", &s[..end])
 }
 pub(super) fn fit(p: &mut Painter, s: &str, w: f32, token: TypeToken) -> String {
-    if p.measure(s, token, false) <= w {
-        return s.to_owned();
+    let text = larp_ui::i18n::tr(s);
+    if p.measure(&text, token, false) <= w {
+        return text.into_owned();
     }
-    ellipsize(p, s, w, token)
+    ellipsize(p, &text, w, token)
 }
 
 pub(super) fn wrap_clamped(
@@ -102,7 +103,8 @@ pub(super) fn wrap_clamped(
 ) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     let mut cur = String::new();
-    for word in s.split_whitespace() {
+    let text = larp_ui::i18n::tr(s);
+    for word in text.split_whitespace() {
         let candidate = if cur.is_empty() {
             word.to_owned()
         } else {

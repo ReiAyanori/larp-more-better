@@ -324,7 +324,7 @@ impl<'a> Painter<'a> {
 
     pub fn measure(&mut self, s: &str, token: TypeToken, tabular: bool) -> f32 {
         let px = self.text_px(token);
-        self.text.measure(s, weight(token), px, tabular) / self.s
+        self.text.measure(&crate::i18n::tr(s), weight(token), px, tabular) / self.s
     }
 
     pub fn text(
@@ -344,7 +344,7 @@ impl<'a> Painter<'a> {
         let mut error = None;
         let width = self
             .text
-            .layout(s, weight(token), px, tabular, ox, oy, |g| {
+            .layout(&crate::i18n::tr(s), weight(token), px, tabular, ox, oy, |g| {
                 let w = (g.uv[2] - g.uv[0]) as f32;
                 let h = (g.uv[3] - g.uv[1]) as f32;
                 let mut quad = q(
@@ -391,9 +391,33 @@ impl<'a> Painter<'a> {
         token: TypeToken,
         mut line: impl FnMut(&mut Self, &str, usize),
     ) -> usize {
+        let localized = crate::i18n::tr(s);
+        let s = localized.as_ref();
         let mut start = 0usize;
         let mut end = 0usize;
         let mut n = 0usize;
+        if s.chars().any(crate::i18n::is_wide) {
+            let mut breaks = s.char_indices().peekable();
+            while let Some((i, c)) = breaks.next() {
+                let next = breaks.peek().map_or(s.len(), |&(j, _)| j);
+                if next < s.len() && !c.is_whitespace() && !crate::i18n::is_wide(c)
+                    && !breaks.peek().is_some_and(|&(_, ch)| ch.is_whitespace() || crate::i18n::is_wide(ch))
+                {
+                    continue;
+                }
+                if end > start && self.measure(s[start..next].trim_end(), token, false) > max_w {
+                    line(self, s[start..end].trim(), n);
+                    n += 1;
+                    start = i.min(end);
+                }
+                end = next;
+            }
+            if end > start {
+                line(self, s[start..end].trim(), n);
+                n += 1;
+            }
+            return n;
+        }
         for (i, word) in s.split(' ').enumerate() {
             let word_start = s[end..].find(word).map_or(end, |o| end + o);
             let word_end = word_start + word.len();

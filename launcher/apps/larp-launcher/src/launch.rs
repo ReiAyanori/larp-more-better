@@ -1787,7 +1787,7 @@ pub fn play_with_options(
         r,
         use_v07,
         argv,
-        vars,
+        mut vars,
         env,
         game,
         screen,
@@ -1889,6 +1889,10 @@ pub fn play_with_options(
         LaunchTarget::NativeDirect => r.exe.parent().context("game folder")?,
         LaunchTarget::Hosted => root,
     };
+    vars.entry("LARP_UI_DEFAULT_LANGUAGE".to_owned()).or_insert_with(|| {
+        std::env::var("LARP_LANGUAGE").ok().filter(|tag| !tag.trim().is_empty())
+            .unwrap_or_else(|| "zh-CN".to_owned())
+    });
     let mut child = match spawn(working_dir, &r.exe, &argv, &vars, &env, files) {
         Ok(child) => child,
         Err(e) => {

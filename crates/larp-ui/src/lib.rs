@@ -1,3 +1,5 @@
+mod font_fallback;
+pub mod i18n;
 pub mod backdrop;
 pub mod blur;
 pub mod contrast;

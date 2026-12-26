@@ -1255,6 +1255,7 @@ fn ours(target: Target, value: Option<f64>) {
                 _ => None,
             };
             larp_core::i18n::set_language(tag);
+            larp_ingame_ui::i18n::set_language(Some(larp_core::i18n::language()));
         }
         Target::Field { .. } | Target::OutputSize { .. } => {}
     }

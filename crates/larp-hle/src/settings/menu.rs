@@ -845,6 +845,8 @@ fn act_on_controls(s: &mut State, act: u32) {
 
 /// Words / characters of `text` in lines of at most `width` display columns.
 fn wrap(text: &str, width: usize) -> Vec<String> {
+    larp_ingame_ui::i18n::set_language(Some(larp_core::i18n::language()));
+    let text = larp_ingame_ui::i18n::tr(text);
     let mut lines = vec![String::new()];
     let mut col = 0usize;
     let mut is_first_word = true;
@@ -894,9 +896,10 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
 }
 
 fn span(column: u16, text: impl Into<String>, tone: Tone) -> Span {
+    let text = text.into();
     Span {
         column,
-        text: text.into(),
+        text: larp_ingame_ui::i18n::tr(&text).into_owned(),
         tone,
     }
 }

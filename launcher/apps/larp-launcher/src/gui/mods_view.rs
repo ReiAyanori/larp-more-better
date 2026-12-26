@@ -462,7 +462,9 @@ impl AppState {
         } else {
             ""
         };
-        let sub_line = format!("{}{} · {}", entry.display_dir, badge, entry.description);
+        let badge = larp_ui::i18n::tr(badge);
+        let description = larp_ui::i18n::tr(&entry.description);
+        let sub_line = format!("{}{badge} · {description}", entry.display_dir);
         let sub_fit = fit(p, &sub_line, 474., font::CAPTION_REG);
         label(p, &sub_fit, r.x + 16., r.y + 47., font::CAPTION_REG, MUTED);
 
@@ -606,8 +608,8 @@ impl AppState {
                 label(p, &name_fit, ir.x + 16., ir.y + 32., font::BODY, WHITE);
                 let meta = format!(
                     "{} · {} · {}",
-                    sel.kind.pill(),
-                    if sel.enabled { "Enabled" } else { "Disabled" },
+                    larp_ui::i18n::tr(sel.kind.pill()),
+                    larp_ui::i18n::tr(if sel.enabled { "Enabled" } else { "Disabled" }),
                     legacy_cache::readable(sel.size_bytes)
                 );
                 let meta_fit = fit(p, &meta, SIDE_W - 32., font::LABEL);

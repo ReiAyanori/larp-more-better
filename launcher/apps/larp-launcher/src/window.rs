@@ -568,7 +568,7 @@ impl Surface {
             let hwnd = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 class,
-                w!("LMB Launcher"),
+                &ui_title("LMB Launcher"),
                 WS_OVERLAPPEDWINDOW,
                 area.left + (area.right - area.left - width) / 2,
                 area.top + (area.bottom - area.top - height) / 2,
@@ -765,12 +765,16 @@ impl Surface {
     }
 }
 
-fn folder(hwnd: HWND, title: windows::core::PCWSTR) -> Result<Option<PathBuf>> {
+fn ui_title(title: &str) -> HSTRING {
+    HSTRING::from(larp_ui::i18n::tr(title).as_ref())
+}
+
+fn folder(hwnd: HWND, title: &str) -> Result<Option<PathBuf>> {
     unsafe {
         let dialog: IFileOpenDialog =
             CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
         dialog.SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST)?;
-        dialog.SetTitle(title)?;
+        dialog.SetTitle(&ui_title(title))?;
         if let Err(e) = dialog.Show(Some(hwnd)) {
             if e.code() == ERROR_CANCELLED.to_hresult() {
                 return Ok(None);
@@ -785,7 +789,7 @@ fn folder(hwnd: HWND, title: windows::core::PCWSTR) -> Result<Option<PathBuf>> {
 }
 fn pick_files(
     hwnd: HWND,
-    title: windows::core::PCWSTR,
+    title: &str,
     multi: bool,
     filters: &[COMDLG_FILTERSPEC],
 ) -> Result<Vec<PathBuf>> {
@@ -797,9 +801,15 @@ fn pick_files(
             opts |= FOS_ALLOWMULTISELECT;
         }
         dialog.SetOptions(opts)?;
-        dialog.SetTitle(title)?;
+        dialog.SetTitle(&ui_title(title))?;
         if !filters.is_empty() {
-            dialog.SetFileTypes(filters)?;
+            let names: Vec<_> = filters.iter().map(|filter| {
+                filter.pszName.to_string().map(|name| ui_title(&name))
+            }).collect::<std::result::Result<_, _>>()?;
+            let localized: Vec<_> = filters.iter().zip(&names).map(|(filter, name)| {
+                COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: filter.pszSpec }
+            }).collect();
+            dialog.SetFileTypes(&localized)?;
         }
         if let Err(e) = dialog.Show(Some(hwnd)) {
             if e.code() == ERROR_CANCELLED.to_hresult() {
@@ -903,21 +913,21 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
         match effect? {
             Action::None => {}
             Action::Pick => {
-                if let Some(dir) = folder(hwnd, w!("Select game folder"))
+                if let Some(dir) = folder(hwnd, "Select game folder")
                     .context("Could not open folder picker")?
                 {
                     a.choose(dir)?;
                 }
             }
             Action::PickNativeSource => {
-                if let Some(dir) = folder(hwnd, w!("Select source game folder"))
+                if let Some(dir) = folder(hwnd, "Select source game folder")
                     .context("Could not open folder picker")?
                 {
                     a.choose_native_source(dir)?;
                 }
             }
             Action::PickNativeInstall => {
-                if let Some(dir) = folder(hwnd, w!("Select extracted Native installation"))
+                if let Some(dir) = folder(hwnd, "Select extracted Native installation")
                     .context("Could not open folder picker")?
                 {
                     return Ok(match a.choose_native_install(&dir)? {
@@ -927,14 +937,14 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
                 }
             }
             Action::PickCache => {
-                if let Some(dir) = folder(hwnd, w!("Select shader cache folder"))
+                if let Some(dir) = folder(hwnd, "Select shader cache folder")
                     .context("Could not open folder picker")?
                 {
                     a.choose_cache_dir(dir)?;
                 }
             }
             Action::PickSave => {
-                if let Some(dir) = folder(hwnd, w!("Select a folder with saves"))
+                if let Some(dir) = folder(hwnd, "Select a folder with saves")
                     .context("Could not open folder picker")?
                 {
                     a.import_saves_from(dir)?;
@@ -955,7 +965,7 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
                 ];
                 let files = pick_files(
                     hwnd,
-                    w!("Select mod files or .zip archives"),
+                    "Select mod files or .zip archives",
                     true,
                     &filters,
                 )
@@ -969,7 +979,7 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
                     pszName: w!("VISE Runner Bundle (.zip)"),
                     pszSpec: w!("*.zip"),
                 }];
-                let files = pick_files(hwnd, w!("Select VISE Runner Bundle .zip"), false, &filters)
+                let files = pick_files(hwnd, "Select VISE Runner Bundle .zip", false, &filters)
                     .context("Could not open VISE archive picker")?;
                 if let Some(zip_path) = files.into_iter().next() {
                     a.install_vise_zip(zip_path)?;
@@ -990,7 +1000,7 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
                         pszSpec: w!("*.zip"),
                     },
                 ];
-                let files = pick_files(hwnd, w!("Select MFG Unlocker DLL or ZIP"), false, &filters)
+                let files = pick_files(hwnd, "Select MFG Unlocker DLL or ZIP", false, &filters)
                     .context("Could not open the MFG Unlocker file picker")?;
                 if let Some(path) = files.into_iter().next() {
                     a.install_mfg_unlocker_file(path)?;
@@ -1003,7 +1013,7 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
                 }];
                 let files = pick_files(
                     hwnd,
-                    w!("Select the SM86 frame generation ZIP"),
+                    "Select the SM86 frame generation ZIP",
                     false,
                     &filters,
                 )
@@ -1023,7 +1033,7 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
                         pszSpec: w!("*.*"),
                     },
                 ];
-                let files = pick_files(hwnd, w!("Import preset (.toml)"), false, &filters)
+                let files = pick_files(hwnd, "Import preset (.toml)", false, &filters)
                     .context("Could not open preset picker")?;
                 if let Some(preset_path) = files.into_iter().next() {
                     a.import_preset_file(preset_path)?;
@@ -1376,7 +1386,7 @@ fn claim_window() -> Result<Option<std::os::windows::io::OwnedHandle>> {
         Ok(crate::claim_gui(guard, exists, || {
             // The first process may still be registering the window class.
             for _ in 0..40 {
-                if let Ok(hwnd) = FindWindowW(w!("LarpLauncherWindow"), w!("LMB Launcher")) {
+                if let Ok(hwnd) = FindWindowW(w!("LarpLauncherWindow"), None) {
                     if IsIconic(hwnd).as_bool() {
                         let _ = ShowWindow(hwnd, SW_RESTORE);
                     }

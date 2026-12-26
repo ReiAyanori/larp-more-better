@@ -732,7 +732,7 @@ fn pick_file(owner: isize, start: Option<&Path>) -> Result<Option<PathBuf>, Stri
         FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_PATHMUSTEXIST, FileOpenDialog, IFileOpenDialog, IShellItem,
         SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
     };
-    use windows::core::{HRESULT, PCWSTR, w};
+    use windows::core::{HRESULT, HSTRING, PCWSTR, w};
 
     const ERROR_CANCELLED: u32 = 1223;
     // SAFETY: COM on a thread of its own, initialised and uninitialised here;
@@ -746,10 +746,13 @@ fn pick_file(owner: isize, start: Option<&Path>) -> Result<Option<PathBuf>, Stri
             let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
             let options = dialog.GetOptions()?;
             dialog.SetOptions(options | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST | FOS_NOCHANGEDIR)?;
-            dialog.SetTitle(w!("Import F10 settings (.ini)"))?;
+            let label = |s| HSTRING::from(larp_ingame_ui::i18n::tr(s).as_ref());
+            dialog.SetTitle(&label("Import F10 settings (.ini)"))?;
+            let settings = label("Settings (*.ini)");
+            let all = label("All files");
             let types = [
-                COMDLG_FILTERSPEC { pszName: w!("Settings (*.ini)"), pszSpec: w!("*.ini") },
-                COMDLG_FILTERSPEC { pszName: w!("All files"), pszSpec: w!("*.*") },
+                COMDLG_FILTERSPEC { pszName: PCWSTR(settings.as_ptr()), pszSpec: w!("*.ini") },
+                COMDLG_FILTERSPEC { pszName: PCWSTR(all.as_ptr()), pszSpec: w!("*.*") },
             ];
             dialog.SetFileTypes(&types)?;
             if let Some(start) = start {

@@ -72,7 +72,10 @@ fn select_index<T: AsRef<str>>(
 
 pub fn initialize(explicit: Option<&str>) {
     let specified = explicit.map(str::trim).filter(|tag| !tag.is_empty());
-    let env = specified.is_none().then(|| std::env::var(LANGUAGE).ok()).flatten();
+    let env = specified.is_none().then(|| {
+        std::env::var(LANGUAGE).ok().filter(|tag| !tag.trim().is_empty())
+            .or_else(|| std::env::var("LARP_UI_DEFAULT_LANGUAGE").ok())
+    }).flatten();
     let system = std::iter::once_with(system_languages).flatten();
     let idx = select_index(specified, env.as_deref(), system);
     SELECTED.store(idx, Ordering::Release);

@@ -552,6 +552,7 @@ fn console_name(series_s: bool) -> &'static str {
 }
 
 fn view(s: &State) -> View {
+    larp_ingame_ui::i18n::set_language(Some(larp_core::i18n::language()));
     let chinese = larp_core::i18n::language().starts_with("zh");
     let tabs = tabs(s);
     let tab = s.store.menu.look.tab.min(tabs.len() - 1);
@@ -1198,7 +1199,7 @@ impl Canvas {
 
     fn width(&mut self, text: &str, font: Font) -> f32 {
         let f = self.font(font);
-        let wide: Vec<u16> = text.encode_utf16().collect();
+        let wide: Vec<u16> = larp_ingame_ui::i18n::tr(text).encode_utf16().collect();
         let mut size = GdiSize { cx: 0, cy: 0 };
         // SAFETY: our DC and font; the text and size are ours.
         unsafe {
@@ -1211,7 +1212,7 @@ impl Canvas {
     /// Text at `x` with its middle at `mid`.
     fn text(&mut self, x: f32, mid: f32, text: &str, font: Font, (r, g, b): Rgb) {
         let f = self.font(font);
-        let wide: Vec<u16> = text.encode_utf16().collect();
+        let wide: Vec<u16> = larp_ingame_ui::i18n::tr(text).encode_utf16().collect();
         let top = mid - font.1 as f32 * if font.0 == BODY_FACE { 0.70 } else { 0.62 };
         // SAFETY: our DC and font; the text is ours.
         unsafe {
@@ -1231,6 +1232,7 @@ impl Canvas {
         if self.width(text, font) <= room {
             return text.to_owned();
         }
+        let text = larp_ingame_ui::i18n::tr(text);
         let chars: Vec<char> = text.chars().collect();
         for n in (0..chars.len()).rev() {
             let cut = chars[..n].iter().collect::<String>().trim_end().to_owned() + "…";
@@ -1243,6 +1245,7 @@ impl Canvas {
 
     /// `text` broken into lines no wider than `room`.
     fn wrap(&mut self, text: &str, font: Font, room: f32) -> Vec<String> {
+        let text = larp_ingame_ui::i18n::tr(text);
         let mut lines = Vec::new();
         let mut line = String::new();
         let cjk = text.chars().any(|c| larp_core::i18n::char_width(c) > 1);

@@ -1750,7 +1750,10 @@ impl AppState {
                     if query.is_empty() {
                         return self.visible(*i);
                     }
-                    matches.iter().any(|hit| match (*hit, row.source) {
+                    let localized = larp_ui::i18n::active()
+                        && (larp_ui::i18n::tr(row.title).contains(query)
+                            || larp_ui::i18n::tr(row.about).contains(query));
+                    localized || matches.iter().any(|hit| match (*hit, row.source) {
                         (SearchHit::Setting(a), SearchHit::Setting(b)) => a.id == b.id,
                         (SearchHit::RawBlock(a), SearchHit::RawBlock(b)) => a.key == b.key,
                         _ => false,
