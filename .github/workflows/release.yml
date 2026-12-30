@@ -1,0 +1,218 @@
+name: Release
+
+on:
+  schedule:
+    # 09:00 Beijing time, every day.
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a new zh-CN release (false builds an artifact only)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+concurrency:
+  group: lmb-zh-cn-release
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'ReiAyanori/larp-more-better' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      build: ${{ steps.sync.outputs.build }}
+      publish: ${{ steps.sync.outputs.publish }}
+      source_sha: ${{ steps.sync.outputs.source_sha }}
+      upstream_sha: ${{ steps.sync.outputs.upstream_sha }}
+      tag: ${{ steps.sync.outputs.tag }}
+      asset: ${{ steps.sync.outputs.asset }}
+      digest: ${{ steps.sync.outputs.digest }}
+      version: ${{ steps.sync.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Detect new upstream release and merge its main-branch commit
+        id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM: larp-more-better/larp-more-better
+          PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          meta=$(gh api "repos/$UPSTREAM/releases/latest")
+          tag=$(jq -er '.tag_name' <<< "$meta")
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${tag#v}"
+          if [[ "$PUBLISH" == "true" ]] && gh release view "${tag}-zh-CN" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Already published ${tag}-zh-CN; no build required."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          asset=$(jq -er '[.assets[] | select(.name | test("^LarpMoreBetter-.*\\.zip$";"i"))] | if length == 1 then .[0].name else error("Expected exactly one official Windows ZIP") end' <<< "$meta")
+          digest=$(jq -er --arg asset "$asset" '.assets[] | select(.name == $asset) | .digest' <<< "$meta")
+          [[ "$digest" =~ ^sha256:[0-9a-fA-F]{64}$ ]]
+          [[ "$asset" =~ ^[A-Za-z0-9._-]+\.zip$ ]]
+          git remote add upstream "https://github.com/$UPSTREAM.git"
+          git fetch --no-tags upstream main
+          git fetch --no-tags upstream "refs/tags/$tag:refs/tags/upstream-$tag"
+          upstream_sha=$(git rev-parse "refs/tags/upstream-$tag^{commit}")
+          git merge-base --is-ancestor "$upstream_sha" upstream/main || { echo 'Release is not on upstream main'; exit 1; }
+          # Use the published commit, not unreleased commits on upstream/main.
+          # Never overwrite the fork's localization or resolve conflicts automatically.
+          git config user.name 'ReiAyanori'
+          git config user.email '70085186+ReiAyanori@users.noreply.github.com'
+          git merge --no-edit "$upstream_sha"
+          # Do not build against incompatible unpublished upstream changes.
+          if ! git merge-base --is-ancestor "$(git merge-base HEAD upstream/main)" "$upstream_sha"; then
+            echo "Fork already contains upstream commits newer than this release; refusing mixed-version packaging."
+            exit 1
+          fi
+          # The official ZIP supplies unmodified release tooling and redistributables.
+          # Fork changes to these components need an explicit packaging update.
+          if [[ -n "$(git diff --name-only "$upstream_sha" HEAD -- tools packaging shaders apps/larp-shader-baker)" ]]; then
+            echo 'Fork changes unrebuilt release components; manual review required.'
+            exit 1
+          fi
+          git push origin HEAD:main
+          {
+            echo "build=true"
+            echo "publish=$PUBLISH"
+            echo "source_sha=$(git rev-parse HEAD)"
+            echo "upstream_sha=$upstream_sha"
+            echo "tag=$tag"
+            echo "asset=$asset"
+            echo "digest=$digest"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: sync
+    if: needs.sync.outputs.build == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 180
+    env:
+      UPSTREAM: larp-more-better/larp-more-better
+      SOURCE_SHA: ${{ needs.sync.outputs.source_sha }}
+      UPSTREAM_SHA: ${{ needs.sync.outputs.upstream_sha }}
+      UPSTREAM_TAG: ${{ needs.sync.outputs.tag }}
+      UPSTREAM_ASSET: ${{ needs.sync.outputs.asset }}
+      UPSTREAM_DIGEST: ${{ needs.sync.outputs.digest }}
+      VERSION: ${{ needs.sync.outputs.version }}
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.sync.outputs.source_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: recursive
+      - name: Verify official release base
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = Join-Path $env:RUNNER_TEMP 'lmb-official'
+          New-Item -ItemType Directory -Path $base | Out-Null
+          gh release download $env:UPSTREAM_TAG --repo $env:UPSTREAM --pattern $env:UPSTREAM_ASSET --dir $base
+          if ($LASTEXITCODE -ne 0) { throw 'Official release download failed' }
+          $zip = Join-Path $base $env:UPSTREAM_ASSET
+          $actual = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          if ('sha256:' + $actual -ne $env:UPSTREAM_DIGEST.ToLowerInvariant()) { throw 'Upstream ZIP SHA-256 mismatch' }
+          "UPSTREAM_ZIP=$zip" >> $env:GITHUB_ENV
+      - name: Set up pinned DirectX Shader Compiler and Rust
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Join-Path $env:RUNNER_TEMP 'dxc.zip'
+          $directory = Join-Path $env:RUNNER_TEMP 'dxc'
+          Invoke-WebRequest 'https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.10.2611/dxc_2026_11_26.zip' -OutFile $archive
+          if ((Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant() -ne 'c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113') { throw 'DXC SHA-256 mismatch' }
+          Expand-Archive $archive $directory
+          $dxc = Get-ChildItem -Path $directory -Recurse -File -Filter dxc.exe | Where-Object { $_.Directory.Name -eq 'x64' } | Select-Object -First 1
+          if (!$dxc) { throw 'DXC x64 executable is missing' }
+          $dxil = Join-Path $dxc.Directory.FullName 'dxil.dll'
+          if (!(Test-Path $dxil)) { throw 'DXIL runtime is missing' }
+          "DXC=$($dxc.FullName)" >> $env:GITHUB_ENV
+          "DXC_6_10=$($dxc.FullName)" >> $env:GITHUB_ENV
+          "LARP_DXIL=$dxil" >> $env:GITHUB_ENV
+          $dxc.Directory.FullName >> $env:GITHUB_PATH
+          # rustup reads the upstream's tracked rust-toolchain.toml.
+          rustup show
+          rustc --version
+          if ($LASTEXITCODE -ne 0) { throw 'Rust toolchain setup failed' }
+          rustup target add x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'Rust target setup failed' }
+      - name: Build Simplified Chinese launcher
+        shell: pwsh
+        working-directory: launcher
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo build --locked --release --target x86_64-pc-windows-msvc -p larp-launcher
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher build failed' }
+      - name: Build localized x86-64-v3 and Zen 5 runtimes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:RUSTFLAGS = '-C target-cpu=x86-64-v3'
+          cargo build --locked --release --target x86_64-pc-windows-msvc -p larp --lib --bin larp
+          if ($LASTEXITCODE -ne 0) { throw 'Generic runtime build failed' }
+          $env:RUSTFLAGS = '-C target-cpu=znver5'
+          cargo build --locked --profile release-znver5 --target x86_64-pc-windows-msvc -p larp --lib --bin larp
+          if ($LASTEXITCODE -ne 0) { throw 'Zen 5 runtime build failed' }
+      - name: Replace localized binaries and verify Windows portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python .github/scripts/package-zh-cn.py
+          if ($LASTEXITCODE -ne 0) { throw 'Packaging failed' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LarpMoreBetter-zh-CN-windows-x64
+          path: |
+            dist-release/*.zip
+            dist-release/*.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  publish:
+    needs: [sync, build]
+    if: needs.sync.outputs.publish == 'true' && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_SHA: ${{ needs.sync.outputs.source_sha }}
+      UPSTREAM_SHA: ${{ needs.sync.outputs.upstream_sha }}
+      UPSTREAM_TAG: ${{ needs.sync.outputs.tag }}
+      VERSION: ${{ needs.sync.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: LarpMoreBetter-zh-CN-windows-x64
+          path: release
+      - name: Verify final ZIP and publish without replacing old releases
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${UPSTREAM_TAG}-zh-CN"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag already exists; leaving it untouched."
+            exit 0
+          fi
+          cd release
+          sha256sum -c ./*.sha256
+          gh release create "$tag" ./*.zip ./*.sha256 --target "$SOURCE_SHA" \
+            --title "Larp More Better $VERSION 简体中文版" \
+            --notes "基于上游 $UPSTREAM_TAG ($UPSTREAM_SHA)，源码 $SOURCE_SHA，包含简体中文启动器、F10 游戏内设置、x86-64-v3 / Zen 5 运行时。Windows x64 免安装 ZIP，解压后运行 larp-launcher.exe。游戏文件需自行提供。第三方运行库及未修改工具来自相同版本的上游发布包，ZIP 已执行 SHA-256 和完整性检查。未进行实际游戏运行测试。"
